@@ -12,3 +12,6 @@ mygo_windows_*.syso
 # WorkBuddy's own working data: session memory and skills, not the app's.
 /.workbuddy/
 /.agents/
+
+# Stray native binary from `go build ./...`.
+/aria
