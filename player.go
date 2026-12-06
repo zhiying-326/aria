@@ -683,40 +683,52 @@ func (a *app) seekTo(t time.Duration) {
 func (a *app) seekWorker() {
 	for t := range a.seekCh {
 		gen := a.seekGen.Load()
-		var old *player
-		var path string
-		var playing bool
-		done := make(chan struct{})
-		a.win.Update(func() {
-			old = a.player
-			if old != nil && a.current >= 0 && a.current < len(a.tracks) {
-				path = a.tracks[a.current].Path
-				playing = a.playing()
-			}
-			close(done)
-		})
-		<-done
-		if old == nil || path == "" {
-			continue
-		}
 		// A newer ask already waiting makes this one stale: do not pay for
 		// a place nobody wants any more.
 		if a.seekGen.Load() != gen {
 			continue
 		}
+		a.seekPrime(t, gen)
+	}
+}
+
+// seekPrime primes a decoder at t and swaps it in for the player the ask
+// was made against, once it is ready.
+func (a *app) seekPrime(t time.Duration, gen int64) {
+	{
+		var old *player
+		var path string
+		var playing bool
+		snapshot := func() {
+			old = a.player
+			if old != nil && a.current >= 0 && a.current < len(a.tracks) {
+				path = a.tracks[a.current].Path
+				playing = a.playing()
+			}
+		}
+		if a.win != nil {
+			done := make(chan struct{})
+			a.win.Update(func() { snapshot(); close(done) })
+			<-done
+		} else {
+			snapshot()
+		}
+		if old == nil || path == "" {
+			return
+		}
 		f, err := os.Open(path)
 		if err != nil {
-			continue
+			return
 		}
 		d, _, err := audio.NewDecoder(f)
 		if err != nil {
 			_ = f.Close()
-			continue
+			return
 		}
 		rate := d.SampleRate()
 		if err := d.SetPosition(int64(t.Seconds() * float64(rate))); err != nil {
 			_ = f.Close()
-			continue
+			return
 		}
 		// Measure what finding t costs this decoder — it decodes and drops
 		// what lies between its landing and t — here, off the UI thread,
@@ -725,7 +737,7 @@ func (a *app) seekWorker() {
 		t0 := time.Now()
 		if _, err := d.Read(buf); err != nil && err != io.EOF {
 			_ = f.Close()
-			continue
+			return
 		}
 		prime := time.Since(t0)
 		// The player's own timeline starts where its stream starts, so put
@@ -735,7 +747,7 @@ func (a *app) seekWorker() {
 		ap := audio.NewPlayer(d)
 		ap.Seek(t)
 		time.Sleep(prime + 80*time.Millisecond)
-		a.win.Update(func() {
+		swap := func() {
 			if a.seekGen.Load() != gen || a.player != old {
 				ap.Close()
 				_ = f.Close()
@@ -762,10 +774,24 @@ func (a *app) seekWorker() {
 			} else {
 				a.setNowPlaying(mygo.PlaybackPaused)
 			}
-			a.progress = p.position().Seconds()
-			a.askedProgress = a.progress
+			// A scrub in progress owns the bar: do not yank it back to
+			// the place this stale prime landed at.
+			if !a.seeking {
+				a.progress = p.position().Seconds()
+				a.askedProgress = a.progress
+			}
+			if a.scrubResume && !a.seeking {
+				a.scrubResume = false
+				p.play()
+				a.setNowPlaying(mygo.PlaybackPlaying)
+			}
 			mygo.NowPlaying.Sync()
-		})
+		}
+		if a.win != nil {
+			a.win.Update(swap)
+		} else {
+			swap()
+		}
 	}
 }
 

@@ -80,6 +80,9 @@ type app struct {
 	// askedProgress is the place the last seek asked for, so that the
 	// slider's own notice of our write is not taken for a new ask.
 	askedProgress float64
+	// scrubResume says the sound was playing when a scrub of the bar
+	// began, so it goes on when the scrub's one jump lands.
+	scrubResume bool
 
 	player     *player
 	controlOff func()

@@ -2,7 +2,9 @@ package main
 
 import (
 	"math"
+	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
@@ -211,11 +213,28 @@ func (a *app) progressSlider(c *ui.Context, key string) ui.Element {
 		seek.Disabled(true)
 	}
 	// While the pointer holds the bar, the position is the pointer's: the
-	// player's own is not read over it.
+	// player's own is not read over it, and the sound stands still — a
+	// scrub. Decoding every place the pointer passes would pay the
+	// decoder's finding cost again and again; the jump happens once, when
+	// the pointer lets go.
+	was := a.seeking
 	a.seeking = seek.Pressed()
-	// A notice of our own write-back is not a new ask; a press or a key
-	// on the bar is.
-	if seek.Changed() && a.player != nil && (seek.Pressed() || a.progress != a.askedProgress) {
+	if a.player != nil {
+		if a.seeking && !was {
+			a.scrubResume = a.playing()
+			if a.scrubResume {
+				a.player.pause()
+				a.setNowPlaying(mygo.PlaybackPaused)
+				mygo.NowPlaying.Sync()
+			}
+			a.lastSeek = time.Now()
+		}
+		if !a.seeking && was {
+			a.seekTo(secondsToDuration(a.progress))
+		}
+	}
+	// A notice of our own write-back is not a new ask; a key on the bar is.
+	if seek.Changed() && a.player != nil && !a.seeking && a.progress != a.askedProgress {
 		a.seekTo(secondsToDuration(a.progress))
 	}
 	return seek
