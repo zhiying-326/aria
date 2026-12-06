@@ -553,32 +553,25 @@ func (a *app) lyricLine(c *ui.Context, tr Track, ly *lyrics, i int, line lyricLi
 	box.Children(func() {
 		ui.Text(c, text).
 			FontSize(size).
-			TextColor(box.AnimateColor("color", color, fade)).
-			MaxLines(2)
+			TextColor(box.AnimateColor("color", color, fade))
 	})
 	if box.Clicked() && a.player != nil {
-		a.player.seek(line.at)
-		a.progress = line.at.Seconds()
-		a.syncNowPlaying()
-		a.lastSeek = time.Now()
+		a.seekTo(line.at)
 	}
 	return box
 }
 
-// lyricSlot is the height line i takes at its resting size, two lines at
-// most, with the line box's padding: measured once per track, size and
-// width, and kept, so that the lines outside the built window can stand
-// as one spacer of the right height without being laid out.
+// lyricSlot is the height line i takes at its resting size, with the line
+// box's padding: measured once per track, size and width, and kept, so
+// that the lines outside the built window can stand as one spacer of the
+// right height without being laid out. Lines show whole, however many
+// lines of the panel they wrap to.
 func (a *app) lyricSlot(c *ui.Context, tr Track, ly *lyrics, fs, textW float32, i int) float32 {
 	key := tr.Path + "\x00" + strconv.FormatFloat(float64(fs), 'f', 2, 32)
 	m := a.lyrics.heights[key]
 	if m == nil {
 		m = map[int]float32{}
 		a.lyrics.heights[key] = m
-	}
-	if _, ok := m[-1]; !ok {
-		_, lh := c.MeasureText(textW, ui.Span{Text: " ", Size: fs})
-		m[-1] = 2*lh + 12 // MaxLines(2) caps a line at two of these
 	}
 	if h, ok := m[i]; ok {
 		return h
@@ -588,7 +581,7 @@ func (a *app) lyricSlot(c *ui.Context, tr Track, ly *lyrics, fs, textW float32, 
 		text = "♪"
 	}
 	_, th := c.MeasureText(textW, ui.Span{Text: text, Size: fs})
-	h := min(th+12, m[-1])
+	h := th + 12
 	m[i] = h
 	return h
 }

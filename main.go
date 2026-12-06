@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -72,6 +73,13 @@ type app struct {
 	// lastSeek is when the player last jumped: the audio output goes quiet
 	// while the decoder finds the new place, and the GPU idles down with it.
 	lastSeek time.Time
+	// seekCh carries the places seeks ask for to the worker that primes
+	// them; seekGen counts the asks, so a stale prime is dropped.
+	seekCh  chan time.Duration
+	seekGen atomic.Int64
+	// askedProgress is the place the last seek asked for, so that the
+	// slider's own notice of our write is not taken for a new ask.
+	askedProgress float64
 
 	player     *player
 	controlOff func()
@@ -94,6 +102,7 @@ func newApp() *app {
 		lyrics:     newLyricStore(),
 		lyricsOn:   true,
 		lyricShown: -2,
+		seekCh:     make(chan time.Duration, 1),
 	}
 }
 
@@ -123,6 +132,7 @@ func main() {
 		a.art.win = win
 		a.lyrics.win = win
 		a.bindMediaKeys(win)
+		go a.seekWorker()
 
 		mygo.App.OnWillQuit(func(e *mygo.QuitEvent) {
 			a.save()

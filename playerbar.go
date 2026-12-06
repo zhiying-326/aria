@@ -2,7 +2,6 @@ package main
 
 import (
 	"math"
-	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
@@ -214,10 +213,10 @@ func (a *app) progressSlider(c *ui.Context, key string) ui.Element {
 	// While the pointer holds the bar, the position is the pointer's: the
 	// player's own is not read over it.
 	a.seeking = seek.Pressed()
-	if seek.Changed() && a.player != nil {
-		a.player.seek(secondsToDuration(a.progress))
-		a.syncNowPlaying()
-		a.lastSeek = time.Now()
+	// A notice of our own write-back is not a new ask; a press or a key
+	// on the bar is.
+	if seek.Changed() && a.player != nil && (seek.Pressed() || a.progress != a.askedProgress) {
+		a.seekTo(secondsToDuration(a.progress))
 	}
 	return seek
 }

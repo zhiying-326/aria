@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"math/rand"
@@ -547,9 +548,7 @@ func (a *app) prev() {
 	// As in every player: a press early in a track starts it over, so that
 	// going back a track takes two presses.
 	if a.player != nil && a.progress > 3 {
-		a.player.seek(0)
-		a.progress = 0
-		mygo.NowPlaying.Sync()
+		a.seekTo(0)
 		return
 	}
 	idx := a.current - 1
@@ -595,9 +594,7 @@ func (a *app) seekBy(d time.Duration) {
 		pos = min(pos, total)
 	}
 	pos = max(pos, 0)
-	a.player.seek(pos)
-	a.progress = pos.Seconds()
-	a.syncNowPlaying()
+	a.seekTo(pos)
 }
 
 // toggleMute mutes the player, or brings it back to where the volume was.
@@ -655,6 +652,123 @@ func (a *app) bindMediaKeys(win *mygo.Window) {
 	})
 }
 
+// seekTo jumps to t without a silence: the player sounding now keeps
+// sounding while another decoder finds t and decodes its first samples
+// off the UI thread — the cost a seek pays in this decoder — and the two
+// swap in one frame once the new one is ready. A paused player swaps the
+// same way, quietly. The last ask wins: a drag of the bar primes only the
+// place the pointer rests at.
+func (a *app) seekTo(t time.Duration) {
+	if a.player == nil {
+		return
+	}
+	a.progress = t.Seconds()
+	a.askedProgress = a.progress
+	a.lastSeek = time.Now()
+	a.syncNowPlaying()
+	a.seekGen.Add(1)
+	// Latest wins: drop what the worker has not taken yet.
+	select {
+	case <-a.seekCh:
+	default:
+	}
+	select {
+	case a.seekCh <- t:
+	default:
+	}
+}
+
+// seekWorker primes the decoders the seeks ask for, one at a time, and
+// swaps each in on the main thread while it is still the one asked for.
+func (a *app) seekWorker() {
+	for t := range a.seekCh {
+		gen := a.seekGen.Load()
+		var old *player
+		var path string
+		var playing bool
+		done := make(chan struct{})
+		a.win.Update(func() {
+			old = a.player
+			if old != nil && a.current >= 0 && a.current < len(a.tracks) {
+				path = a.tracks[a.current].Path
+				playing = a.playing()
+			}
+			close(done)
+		})
+		<-done
+		if old == nil || path == "" {
+			continue
+		}
+		// A newer ask already waiting makes this one stale: do not pay for
+		// a place nobody wants any more.
+		if a.seekGen.Load() != gen {
+			continue
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		d, _, err := audio.NewDecoder(f)
+		if err != nil {
+			_ = f.Close()
+			continue
+		}
+		rate := d.SampleRate()
+		if err := d.SetPosition(int64(t.Seconds() * float64(rate))); err != nil {
+			_ = f.Close()
+			continue
+		}
+		// Measure what finding t costs this decoder — it decodes and drops
+		// what lies between its landing and t — here, off the UI thread,
+		// while the old player keeps sounding.
+		buf := make([]float32, 4096)
+		t0 := time.Now()
+		if _, err := d.Read(buf); err != nil && err != io.EOF {
+			_ = f.Close()
+			continue
+		}
+		prime := time.Since(t0)
+		// The player's own timeline starts where its stream starts, so put
+		// its voice at t and let its stream pay the finding again in the
+		// background; the swap waits out what the first paying measured,
+		// so it lands on sound, not on silence.
+		ap := audio.NewPlayer(d)
+		ap.Seek(t)
+		time.Sleep(prime + 80*time.Millisecond)
+		a.win.Update(func() {
+			if a.seekGen.Load() != gen || a.player != old {
+				ap.Close()
+				_ = f.Close()
+				return
+			}
+			old.close()
+			p := &player{ap: ap, f: f}
+			p.setVolume(a.volume / 100)
+			a.player = p
+			if playing {
+				p.play()
+			}
+			p.onEnd(func() {
+				if a.win != nil {
+					a.win.Update(a.onEnded)
+				}
+			})
+			if a.controlOff != nil {
+				a.controlOff()
+			}
+			a.controlOff = mygo.NowPlaying.Control(ap)
+			if playing {
+				a.setNowPlaying(mygo.PlaybackPlaying)
+			} else {
+				a.setNowPlaying(mygo.PlaybackPaused)
+			}
+			a.progress = p.position().Seconds()
+			a.askedProgress = a.progress
+			mygo.NowPlaying.Sync()
+		})
+	}
+}
+
 // clockTick is how often the window is built again while a track plays, to
 // follow the position: often enough that the progress bar and the line
 // being sung move evenly, and rarely enough that it costs little.
@@ -677,10 +791,6 @@ func (a *app) handleMediaCommand(cmd mygo.MediaCommand, pos time.Duration) {
 	case mygo.MediaPrevious:
 		a.prev()
 	case mygo.MediaSeek:
-		if a.player != nil {
-			a.player.seek(pos)
-			a.progress = pos.Seconds()
-			mygo.NowPlaying.Sync()
-		}
+		a.seekTo(pos)
 	}
 }
