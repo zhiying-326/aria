@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -21,5 +22,27 @@ func TestLongLyricLineShowsWholeInNarrowPage(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(long) {
 		t.Errorf("long line not shown whole in the narrow page; texts: %v", tt.Texts())
+	}
+}
+
+// Scrolling the words by hand shows the words scrolled to: the built
+// window follows the scroll, not only the line being sung.
+func TestScrollingLyricsByHandShowsTheWords(t *testing.T) {
+	a := library(3)
+	a.expanded = true
+	a.progress = 0
+	lines := make([]lyricLine, 60)
+	for i := range lines {
+		lines[i] = lyricLine{at: time.Duration(i*4) * time.Second, text: "手工滚动第 " + itoa(i) + " 行"}
+	}
+	a.lyrics.byPath[a.tracks[a.current].Path] = &lyrics{lines: lines, source: "t"}
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	for range 6 {
+		tt.Scroll(1000, 450, 0, 300)
+		tt.Frame()
+	}
+	if !tt.HasText("手工滚动第 40 行") {
+		t.Errorf("the words scrolled to are not shown; texts: %v", tt.Texts())
 	}
 }

@@ -419,6 +419,9 @@ type lyricStore struct {
 	// by track, size and width, so that the lines outside the built window
 	// can stand as one spacer of the right height without being laid out.
 	heights map[string]map[int]float32
+	// offsets caches where each line starts, from the heights, so the
+	// scroll can be told which line it is looking at.
+	offsets map[string][]float32
 }
 
 func newLyricStore() *lyricStore {
@@ -427,6 +430,7 @@ func newLyricStore() *lyricStore {
 		failed:  map[string]bool{},
 		busy:    map[string]bool{},
 		heights: map[string]map[int]float32{},
+		offsets: map[string][]float32{},
 	}
 }
 
@@ -486,4 +490,5 @@ func (s *lyricStore) reset() {
 	s.failed = map[string]bool{}
 	s.busy = map[string]bool{}
 	s.heights = map[string]map[int]float32{}
+	s.offsets = map[string][]float32{}
 }

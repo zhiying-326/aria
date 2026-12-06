@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -439,16 +440,26 @@ func (a *app) lyricLines(c *ui.Context, tr Track, ly *lyrics, width, height, fs 
 	}
 
 	var sung ui.Element
-	// Only the lines around the one being sung are built; the rest stand
-	// as two spacers of cached heights, so that a frame of the scroll lays
-	// out a window rather than the whole song.
-	lo, hi := max(0, cur-lyricWindow), min(len(ly.lines)-1, cur+lyricWindow)
+	// A window of lines is built, the rest standing as two spacers of
+	// cached heights, so that a frame of the scroll lays out a screenful
+	// rather than the whole song. The window follows the scroll as well
+	// as the song: reading ahead by hand must show words, not spacer.
 	textW := max(width-44, 40)
+	off := a.lyricOffsets(c, tr, ly, fs, textW)
+	at := func(y float32) int {
+		return sort.Search(len(ly.lines), func(i int) bool { return off[i+1] > y })
+	}
+	lo := max(0, at(a.lyricScroll.Y)-lyricWindow/3)
+	hi := min(len(ly.lines)-1, at(a.lyricScroll.Y+height)+lyricWindow/3)
+	if cur >= 0 {
+		// The sung line stays built, for the centering to read its place.
+		lo = min(lo, max(0, cur-2))
+		hi = max(hi, min(len(ly.lines)-1, cur+2))
+	}
 	list.Children(func() {
 		ui.Column(c).Gap(npLyricGap).Children(func() {
 			if lo > 0 {
-				ui.Box(c.Key("np-lyric-skip-top")).
-					Height(a.lyricSkipHeight(c, tr, ly, fs, textW, 0, lo))
+				ui.Box(c.Key("np-lyric-skip-top")).Height(off[lo])
 			}
 			for i := lo; i <= hi; i++ {
 				box := a.lyricLine(c, tr, ly, i, ly.lines[i], i == cur, fs, textW)
@@ -458,7 +469,7 @@ func (a *app) lyricLines(c *ui.Context, tr Track, ly *lyrics, width, height, fs 
 			}
 			if hi < len(ly.lines)-1 {
 				ui.Box(c.Key("np-lyric-skip-bottom")).
-					Height(a.lyricSkipHeight(c, tr, ly, fs, textW, hi+1, len(ly.lines)))
+					Height(off[len(ly.lines)] - off[hi+1])
 			}
 		})
 	})
@@ -503,19 +514,21 @@ func (a *app) askLyrics() { a.lyricAsk, a.lyricTries = true, 0 }
 // size, so the cached heights the spacers stand on stay exact.
 const lyricWindow = 12
 
-// lyricSkipHeight is the height the lines from..to (to exclusive) stand
-// in, the gaps between them included: their slots are measured once per
-// track, size and width, and kept, so that skipping them costs nothing
-// after the first frame.
-func (a *app) lyricSkipHeight(c *ui.Context, tr Track, ly *lyrics, fs, textW float32, from, to int) float32 {
-	if from >= to {
-		return 0
+// lyricOffsets is where each line starts in the panel's column, the gaps
+// included: measured once per track, size and width, and kept, so that
+// the spacers stand at the right height and the scroll can be told which
+// line it is looking at.
+func (a *app) lyricOffsets(c *ui.Context, tr Track, ly *lyrics, fs, textW float32) []float32 {
+	key := tr.Path + "\x00" + strconv.FormatFloat(float64(fs), 'f', 2, 32)
+	if off := a.lyrics.offsets[key]; off != nil {
+		return off
 	}
-	var sum float32
-	for i := from; i < to; i++ {
-		sum += a.lyricSlot(c, tr, ly, fs, textW, i)
+	off := make([]float32, len(ly.lines)+1)
+	for i := range ly.lines {
+		off[i+1] = off[i] + a.lyricSlot(c, tr, ly, fs, textW, i) + npLyricGap
 	}
-	return sum + npLyricGap*float32(to-from-1)
+	a.lyrics.offsets[key] = off
+	return off
 }
 
 // lyricLine is one line of the words: quiet while it is not the one being
