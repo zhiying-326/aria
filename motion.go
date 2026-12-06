@@ -59,18 +59,10 @@ var (
 	// pageMotion is how the now playing page comes in over the library
 	// and goes back out the same way: a short fade with a little scale,
 	// so that the cover seems to come forward rather than appear.
-	pageMotion = ui.ElementTransition{
-		Duration: durPage,
-		Enter:    &ui.Motion{Scale: 0.985},
-		Exit:     &ui.Motion{Scale: 0.985},
-	}
+	pageMotion = ui.ElementTransition{Duration: -1}
 	// barMotion is how the bar comes back as the page leaves, and how it
 	// goes as the page opens.
-	barMotion = ui.ElementTransition{
-		Duration: durPage,
-		Enter:    &ui.Motion{Y: 14},
-		Exit:     &ui.Motion{Y: 14},
-	}
+	barMotion = ui.ElementTransition{Duration: -1}
 	// panelMotion brings the playlist's panel in from the side it stands
 	// on and takes it back out the same way.
 	panelMotion = ui.ElementTransition{
@@ -88,11 +80,7 @@ var (
 	// viewMotion is how one view of the library gives way to the next
 	// when the sidebar or a card chooses another: the old one fades out
 	// as the new one fades in, so that the content never cuts.
-	viewMotion = ui.ElementTransition{
-		Duration: durFade,
-		Enter:    &ui.Motion{Opacity: 0},
-		Exit:     &ui.Motion{Opacity: 0},
-	}
+	viewMotion = ui.ElementTransition{Duration: -1}
 	// coverMotion is how a cover's picture arrives: it fades in over the
 	// placeholder that was standing in for it.
 	coverMotion = ui.ElementTransition{
@@ -102,23 +90,15 @@ var (
 	// shiftMotion is for what stays on the page and only moves aside, as
 	// the cover and its controls do when the words come in beside them:
 	// its place glides rather than jumps.
-	shiftMotion = ui.ElementTransition{Duration: durPage}
+	shiftMotion = ui.ElementTransition{Duration: -1}
 	// wordsMotion is how the words come in beside the cover and go: they
 	// come from the side they stand on, so that the cover only moves aside
 	// for them.
-	wordsMotion = ui.ElementTransition{
-		Duration: durPage,
-		Enter:    &ui.Motion{X: 72},
-		Exit:     &ui.Motion{X: 72},
-	}
+	wordsMotion = ui.ElementTransition{Duration: -1}
 	// stageMotion is how the words take the cover's place where the window
 	// has no room for both: the cover leaves to one side as they come from
 	// the other, so that neither is seen to jump.
-	stageMotion = ui.ElementTransition{
-		Duration: durPage,
-		Enter:    &ui.Motion{X: 72},
-		Exit:     &ui.Motion{X: -72},
-	}
+	stageMotion = ui.ElementTransition{Duration: -1}
 	// stillMotion is for what is already in its place and has nothing to
 	// animate: it shows every change at once.
 	stillMotion = ui.ElementTransition{Duration: -1}

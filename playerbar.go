@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
@@ -216,6 +217,7 @@ func (a *app) progressSlider(c *ui.Context, key string) ui.Element {
 	if seek.Changed() && a.player != nil {
 		a.player.seek(secondsToDuration(a.progress))
 		a.syncNowPlaying()
+		a.lastSeek = time.Now()
 	}
 	return seek
 }

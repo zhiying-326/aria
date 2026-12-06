@@ -69,6 +69,9 @@ type app struct {
 	lyricAt     float32
 	lyricH      float32
 	lyricFresh  bool
+	// lastSeek is when the player last jumped: the audio output goes quiet
+	// while the decoder finds the new place, and the GPU idles down with it.
+	lastSeek time.Time
 
 	player     *player
 	controlOff func()
