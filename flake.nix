@@ -84,6 +84,12 @@
         # Keep builds pure-Go so cross-compilation never breaks by accident.
         CGO_ENABLED = "0";
 
+        # GtkFileChooserNative (what MyGo's dialogs use) goes through the
+        # xdg-desktop-portal FileChooser — dux-files on this desktop — when
+        # asked, and falls back to the plain GTK dialog where no portal
+        # answers.
+        GTK_USE_PORTAL = "1";
+
         # For `go run .` / `go test` / delve inside the shell.
         LD_LIBRARY_PATH = libPath;
 
@@ -110,7 +116,8 @@
           postInstall = ''
             wrapProgram $out/bin/aria \
               --prefix LD_LIBRARY_PATH : ${libPath} \
-              --prefix XDG_DATA_DIRS : ${dataDirs}
+              --prefix XDG_DATA_DIRS : ${dataDirs} \
+              --set GTK_USE_PORTAL 1
           '';
         };
         default = self.packages.${system}.aria;
