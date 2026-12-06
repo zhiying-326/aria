@@ -31,6 +31,20 @@
       ];
       libPath = pkgs.lib.makeLibraryPath runtimeLibs;
 
+      # GTK also needs its data: the GSettings schemas (the file chooser
+      # aborts without org.gtk.Settings.FileChooser), the icon themes and
+      # the mime database. On NixOS these live in the store, found through
+      # XDG_DATA_DIRS rather than /usr/share.
+      schemaDirs = map (p: "${p}/share/gsettings-schemas/${p.name}") [
+        pkgs.gtk3
+        pkgs.gsettings-desktop-schemas
+      ];
+      dataDirs = pkgs.lib.concatStringsSep ":" (schemaDirs ++ [
+        "${pkgs.hicolor-icon-theme}/share"
+        "${pkgs.adwaita-icon-theme}/share"
+        "${pkgs.shared-mime-info}/share"
+      ]);
+
       # build-windows: cross-compile the Windows GUI binary from Linux.
       # MyGo is pure Go (purego + x/sys), so no mingw or cgo is needed.
       build-windows = pkgs.writeShellScriptBin "build-windows" ''
@@ -72,6 +86,12 @@
 
         # For `go run .` / `go test` / delve inside the shell.
         LD_LIBRARY_PATH = libPath;
+
+        # GTK's data too, prepended so the session's own directories stay
+        # reachable.
+        shellHook = ''
+          export XDG_DATA_DIRS="${dataDirs}''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+        '';
       };
 
       # Native Linux (NixOS) package: nix build .#aria
@@ -89,7 +109,8 @@
           nativeBuildInputs = [ pkgs.makeWrapper ];
           postInstall = ''
             wrapProgram $out/bin/aria \
-              --prefix LD_LIBRARY_PATH : ${libPath}
+              --prefix LD_LIBRARY_PATH : ${libPath} \
+              --prefix XDG_DATA_DIRS : ${dataDirs}
           '';
         };
         default = self.packages.${system}.aria;
