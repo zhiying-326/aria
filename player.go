@@ -13,18 +13,35 @@ import (
 	"strings"
 	"time"
 
+	// ffaudio first: its registration runs before the pure-Go decoders',
+	// so FFmpeg takes what it can open and they take the rest.
+	"aria/ffaudio"
+
 	"github.com/dhowden/tag"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
+	"github.com/egoist/mygo/audio/aac"
+	"github.com/egoist/mygo/audio/flac"
+	"github.com/egoist/mygo/audio/mp3"
+	"github.com/egoist/mygo/audio/mp4"
+	"github.com/egoist/mygo/audio/vorbis"
 	"github.com/egoist/mygo/ui"
-
-	// Register the formats Aria can play. WAV is built into the audio package.
-	_ "github.com/egoist/mygo/audio/aac"
-	_ "github.com/egoist/mygo/audio/flac"
-	_ "github.com/egoist/mygo/audio/mp3"
-	_ "github.com/egoist/mygo/audio/mp4"
-	_ "github.com/egoist/mygo/audio/vorbis"
 )
+
+func init() {
+	// What FFmpeg refuses, or a build without its libraries, falls back
+	// to the pure-Go decoders, tried in the order of likelihood.
+	ffaudio.Fallback = func(r io.ReadSeeker) (audio.Decoder, error) {
+		for _, open := range []func(io.ReadSeeker) (audio.Decoder, error){
+			flac.NewDecoder, mp3.NewDecoder, vorbis.NewDecoder, mp4.NewDecoder, aac.NewADTSDecoder,
+		} {
+			if d, err := open(r); err == nil {
+				return d, nil
+			}
+		}
+		return nil, audio.ErrFormat
+	}
+}
 
 // Track is one item in the playlist. Paths are stored so the playlist can
 // be restored between runs without copying music into the app's data dir.

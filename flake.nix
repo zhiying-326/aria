@@ -25,6 +25,7 @@
         libglvnd
         libpulseaudio
         alsa-lib
+        ffmpeg.lib
         wayland
         libx11
         libxtst
