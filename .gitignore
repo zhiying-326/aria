@@ -1,0 +1,10 @@
+/build/
+/.mygo/
+mygo_windows_*.syso
+
+# The development build of the app, rebuilt from source.
+/aria.exe
+
+# WorkBuddy's own working data: session memory and skills, not the app's.
+/.workbuddy/
+/.agents/

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Disc and music note">
+  <title>Disc and music note</title>
+  <!-- disc -->
+  <circle cx="266.51" cy="261.45" r="195.75" fill="#58CF9C"/>
+  <!-- rings -->
+  <g fill="none" stroke="#1B3545" stroke-width="30.33" stroke-linecap="round">
+    <path d="M255.54 472.22 A220.52 220.52 0 0 1 90.58 105.87"/>
+    <path d="M122.37 76.28 A220.52 220.52 0 0 1 158.05 54.13"/>
+    <path d="M202.87 37.67 A220.52 220.52 0 0 1 476.52 251.28"/>
+    <path d="M122.99 239.39 A133.58 133.58 0 0 1 242.85 118.77"/>
+    <circle cx="256" cy="251.7" r="57.38"/>
+  </g>
+  <!-- note head -->
+  <ellipse cx="366.07" cy="437.26" rx="49.38" ry="43.58" fill="#58CF9C" stroke="#1B3545" stroke-width="30.33"/>
+  <!-- note stem and flag -->
+  <path fill="#1B3545" d="M419.35 290.79 C420.65 280.74 429.07 272.22 436.94 272.22 C452.69 272.22 458.32 277.96 466.96 285.16 C476.47 293.08 489.24 304.29 489.24 329.04 C489.24 336.91 486 341.86 477 341.86 L443.46 341.86 L430.31 443.79 L399.62 443.79 Z"/>
+</svg>
