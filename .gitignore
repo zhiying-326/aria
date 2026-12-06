@@ -1,5 +1,9 @@
 /build/
 /.mygo/
+
+# Nix: direnv cache and `nix build` output symlink.
+/.direnv/
+/result
 mygo_windows_*.syso
 
 # The development build of the app, rebuilt from source.
