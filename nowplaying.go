@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -209,8 +208,12 @@ func (a *app) nowPlayingCover(c *ui.Context, tr Track, has bool, size float32, a
 			Oklab: true,
 			Stops: []ui.GradientStop{
 				{Color: ambient.Alpha(0.5), At: 0},
-				{Color: ambient.Alpha(0.34), At: 0.55},
-				{Color: ambient.Alpha(0), At: 1},
+				{Color: ambient.Alpha(0.34), At: 0.35},
+				// The glow must reach nothing before the box's own edges:
+				// the radius runs to the farthest corner, so a stop at 1
+				// would leave the rounded edge faintly visible as an arc
+				// under the cover.
+				{Color: ambient.Alpha(0), At: 0.6},
 			},
 		})
 
@@ -349,18 +352,21 @@ func (a *app) lyricsPanel(c *ui.Context, tr Track, width, height float32, motion
 			case ly == nil:
 				a.lyricsNote(c, "没有找到歌词")
 			case ly.timed():
-				ui.Box(c).Grow(1).MinHeight(0).Clip().Children(func() {
-					a.lyricLines(c, tr, ly, height, fs)
-					// The words blur away at the panel's edges, so that a
-					// line never ends at a hard one as it scrolls by.
-					ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(npLyricEdge).
-						PassThrough().Material(glass.Blur{Radius: 9, Mask: &ui.LinearGradient{
-						From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 180,
-					}})
-					ui.Box(c).Absolute().Bottom(0).Left(0).Right(0).Height(npLyricEdge).
-						PassThrough().Material(glass.Blur{Radius: 9, Mask: &ui.LinearGradient{
-						From: ui.RGB(0, 0, 0), To: ui.Transparent, Angle: 0,
-					}})
+				// The words fade away at the panel's edges, so that a line
+				// never ends at a hard one as it scrolls by. The mask is
+				// cheap here because the layout under it stands still while
+				// the words grow (the growth is a scale): a mask over
+				// heights that change every frame would draw the panel
+				// into a layer again on every one of those frames.
+				edge := min(npLyricEdge/max(height, 1), 0.2)
+				ui.Box(c).Grow(1).MinHeight(0).Clip().
+					MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+						{Color: ui.Transparent, At: 0},
+						{Color: ui.RGB(0, 0, 0), At: edge},
+						{Color: ui.RGB(0, 0, 0), At: 1 - edge},
+						{Color: ui.Transparent, At: 1},
+					}}).Children(func() {
+					a.lyricLines(c, tr, ly, width, height, fs)
 				})
 			default:
 				a.lyricsText(c, ly)
@@ -384,7 +390,7 @@ func (a *app) lyricsNote(c *ui.Context, text string) {
 // is the one the panel glides to, and stays in the middle of it. The room
 // above the first line and under the last lets them come to the middle too,
 // as the first lines of a song do when it starts.
-func (a *app) lyricLines(c *ui.Context, tr Track, ly *lyrics, height, fs float32) {
+func (a *app) lyricLines(c *ui.Context, tr Track, ly *lyrics, width, height, fs float32) {
 	if a.lyricPath != tr.Path {
 		a.lyricPath = tr.Path
 		a.lyricShown = -2
@@ -415,13 +421,26 @@ func (a *app) lyricLines(c *ui.Context, tr Track, ly *lyrics, height, fs float32
 	}
 
 	var sung ui.Element
+	// Only the lines around the one being sung are built; the rest stand
+	// as two spacers of cached heights, so that a frame of the scroll lays
+	// out a window rather than the whole song.
+	lo, hi := max(0, cur-lyricWindow), min(len(ly.lines)-1, cur+lyricWindow)
+	textW := max(width-44, 40)
 	list.Children(func() {
 		ui.Column(c).Gap(npLyricGap).Children(func() {
-			for i, line := range ly.lines {
-				box := a.lyricLine(c, i, line, i == cur, fs)
+			if lo > 0 {
+				ui.Box(c.Key("np-lyric-skip-top")).
+					Height(a.lyricSkipHeight(c, tr, ly, fs, textW, 0, lo))
+			}
+			for i := lo; i <= hi; i++ {
+				box := a.lyricLine(c, tr, ly, i, ly.lines[i], i == cur, fs, textW)
 				if i == cur {
 					sung = box
 				}
+			}
+			if hi < len(ly.lines)-1 {
+				ui.Box(c.Key("np-lyric-skip-bottom")).
+					Height(a.lyricSkipHeight(c, tr, ly, fs, textW, hi+1, len(ly.lines)))
 			}
 		})
 	})
@@ -453,25 +472,40 @@ func (a *app) lyricLines(c *ui.Context, tr Track, ly *lyrics, height, fs float32
 			a.lyricAsk = false
 		}
 	}
-	// A line that grew as it was sung moved the lines under it, so the
-	// middle it was brought to is not the middle any more. It is asked for
-	// once more in the frame the line comes to its size, and not in every
-	// frame of its growing: asking each frame would turn the panel's one
-	// glide into a wobble, and lay the whole column out again and again
-	// while the page is still coming in.
-	if cur >= 0 && sung.Valid() && sung.Arrived("size") {
-		a.askLyrics()
-	}
+	// The growth is a scale over a layout that stands still, so the middle
+	// the panel was brought to stays its middle: nothing to ask again.
 }
 
 // askLyrics says that the panel should bring the line being sung to its
 // middle, which it does as soon as a frame has laid the lines out.
 func (a *app) askLyrics() { a.lyricAsk, a.lyricTries = true, 0 }
 
+// lyricWindow is how many lines on either side of the one being sung are
+// built. A line leaving the window has long settled back to its resting
+// size, so the cached heights the spacers stand on stay exact.
+const lyricWindow = 12
+
+// lyricSkipHeight is the height the lines from..to (to exclusive) stand
+// in, the gaps between them included: their slots are measured once per
+// track, size and width, and kept, so that skipping them costs nothing
+// after the first frame.
+func (a *app) lyricSkipHeight(c *ui.Context, tr Track, ly *lyrics, fs, textW float32, from, to int) float32 {
+	if from >= to {
+		return 0
+	}
+	var sum float32
+	for i := from; i < to; i++ {
+		sum += a.lyricSlot(c, tr, ly, fs, textW, i)
+	}
+	return sum + npLyricGap*float32(to-from-1)
+}
+
 // lyricLine is one line of the words: quiet while it is not the one being
 // sung, bright and larger while it is, and a click on it goes to where it
-// is sung.
-func (a *app) lyricLine(c *ui.Context, i int, line lyricLine, sung bool, fs float32) ui.Element {
+// is sung. The growth is a scale, which paints without laying out: a font
+// size that changes every frame would lay the panel out again on every
+// frame of the growth, which costs more than the whole window can spare.
+func (a *app) lyricLine(c *ui.Context, tr Track, ly *lyrics, i int, line lyricLine, sung bool, fs, textW float32) ui.Element {
 	text := line.text
 	if text == "" {
 		text = "♪" // a rest in the words, as the song plays on
@@ -485,9 +519,22 @@ func (a *app) lyricLine(c *ui.Context, i int, line lyricLine, sung bool, fs floa
 		Padding(6, 10).Radius(10).
 		Focusable().Role(ui.RoleButton).Label(text)
 	box.Background(box.AnimateColor("bg", stateFill(false, false, box.Hovered()), quick))
+	// The size itself steps at once; the scale carries the eye from the
+	// size the line was showing to the one it shows now, so the growth is
+	// seen while the layout stands still.
+	if was := ui.Local(box, "sung", func() bool { return false }); *was != sung {
+		*was = sung
+		if sung {
+			box.Jump("k", 1/npLyricSung)
+		} else {
+			box.Jump("k", npLyricSung)
+		}
+	}
+	k := box.AnimateTo("k", 1, settle)
+	box.Scale(k, k)
 	box.Children(func() {
 		ui.Text(c, text).
-			FontSize(box.AnimateTo("size", size, settle)).
+			FontSize(size).
 			TextColor(box.AnimateColor("color", color, fade)).
 			MaxLines(2)
 	})
@@ -497,6 +544,34 @@ func (a *app) lyricLine(c *ui.Context, i int, line lyricLine, sung bool, fs floa
 		a.syncNowPlaying()
 	}
 	return box
+}
+
+// lyricSlot is the height line i takes at its resting size, two lines at
+// most, with the line box's padding: measured once per track, size and
+// width, and kept, so that the lines outside the built window can stand
+// as one spacer of the right height without being laid out.
+func (a *app) lyricSlot(c *ui.Context, tr Track, ly *lyrics, fs, textW float32, i int) float32 {
+	key := tr.Path + "\x00" + strconv.FormatFloat(float64(fs), 'f', 2, 32)
+	m := a.lyrics.heights[key]
+	if m == nil {
+		m = map[int]float32{}
+		a.lyrics.heights[key] = m
+	}
+	if _, ok := m[-1]; !ok {
+		_, lh := c.MeasureText(textW, ui.Span{Text: " ", Size: fs})
+		m[-1] = 2*lh + 12 // MaxLines(2) caps a line at two of these
+	}
+	if h, ok := m[i]; ok {
+		return h
+	}
+	text := ly.lines[i].text
+	if text == "" {
+		text = "♪"
+	}
+	_, th := c.MeasureText(textW, ui.Span{Text: text, Size: fs})
+	h := min(th+12, m[-1])
+	m[i] = h
+	return h
 }
 
 // lyricsText shows words that carry no times, which cannot follow the song.

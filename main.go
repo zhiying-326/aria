@@ -95,6 +95,9 @@ func newApp() *app {
 }
 
 func main() {
+	// The name decides where the state and the caches live; without it a
+	// renamed binary (a wrapper, a probe) would keep a library of its own.
+	mygo.App.SetName("aria")
 	a := newApp()
 	a.load()
 

@@ -415,13 +415,18 @@ type lyricStore struct {
 	byPath map[string]*lyrics
 	failed map[string]bool
 	busy   map[string]bool
+	// heights caches how tall each lyric line stands at its resting size,
+	// by track, size and width, so that the lines outside the built window
+	// can stand as one spacer of the right height without being laid out.
+	heights map[string]map[int]float32
 }
 
 func newLyricStore() *lyricStore {
 	return &lyricStore{
-		byPath: map[string]*lyrics{},
-		failed: map[string]bool{},
-		busy:   map[string]bool{},
+		byPath:  map[string]*lyrics{},
+		failed:  map[string]bool{},
+		busy:    map[string]bool{},
+		heights: map[string]map[int]float32{},
 	}
 }
 
@@ -480,4 +485,5 @@ func (s *lyricStore) reset() {
 	s.byPath = map[string]*lyrics{}
 	s.failed = map[string]bool{}
 	s.busy = map[string]bool{}
+	s.heights = map[string]map[int]float32{}
 }

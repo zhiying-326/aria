@@ -148,7 +148,7 @@ func (a *app) playlistRemove(c *ui.Context, path string, hovered bool) bool {
 	if hovered {
 		shown = 1
 	}
-	b := ui.ButtonBase(c.Key("pl-remove-" + path)).Size(26, 26).Radius(13).
+	b := ui.ButtonBase(c.Key("pl-remove-"+path)).Size(26, 26).Radius(13).
 		Label("从播放列表移除")
 	b.Opacity(b.AnimateTo("o", shown, quick)).IgnoreInput(!hovered)
 	b.Background(b.AnimateColor("bg", stateFill(false, false, b.Hovered()), quick))

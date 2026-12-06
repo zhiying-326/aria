@@ -80,7 +80,7 @@ func (t Track) artistName() string {
 }
 
 type savedState struct {
-	Tracks  []Track  `json:"tracks"`
+	Tracks []Track `json:"tracks"`
 	// Volume is a pointer so that a saved silence (0) is told apart from
 	// a file that names no volume at all.
 	Volume  *float64 `json:"volume"`
