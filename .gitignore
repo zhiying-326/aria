@@ -9,9 +9,8 @@ mygo_windows_*.syso
 # The development build of the app, rebuilt from source.
 /aria.exe
 
-# WorkBuddy's own working data: session memory and skills, not the app's.
+# WorkBuddy's own working data: session memory, not the app's.
 /.workbuddy/
-/.agents/
 
 # Stray native binary from `go build ./...`.
 /aria

@@ -468,11 +468,11 @@ func (s *lyricStore) load(tr Track) {
 func (s *lyricStore) close() { s.closed.Store(true) }
 
 // forget drops what is known about a path, as when its track leaves the
-// playlist.
+// playlist. A search still under way is left to land: it is cached then,
+// and asking again before it lands would only search twice.
 func (s *lyricStore) forget(path string) {
 	delete(s.byPath, path)
 	delete(s.failed, path)
-	delete(s.busy, path)
 }
 
 // reset forgets everything, as when the playlist is cleared.

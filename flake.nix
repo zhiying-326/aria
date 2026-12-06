@@ -49,6 +49,11 @@
         CGO_ENABLED=0 go build -o build/aria .
         echo "built build/aria"
       '';
+      # test-race: the race detector needs cgo, which the shell otherwise
+      # keeps off for pure-Go cross-builds.
+      test-race = pkgs.writeShellScriptBin "test-race" ''
+        CGO_ENABLED=1 go test -race ./...
+      '';
     in
     {
       devShells.${system}.default = pkgs.mkShell {
@@ -59,6 +64,7 @@
           delve
           build-windows
           build-linux
+          test-race
         ];
 
         # Keep builds pure-Go so cross-compilation never breaks by accident.

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strconv"
-
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
@@ -116,7 +114,7 @@ func (a *app) playlistRow(row ui.ListRow) int {
 		if playing {
 			playingBars(c, 13, a.playing())
 		}
-		if a.playlistRemove(c, i, row.Hovered()) {
+		if a.playlistRemove(c, tr.Path, row.Hovered()) {
 			removed = i
 		}
 		ui.Text(c, formatDuration(tr.Duration)).FontSize(11).TextColor(textTertiary).
@@ -143,13 +141,14 @@ func (a *app) playlistRow(row ui.ListRow) int {
 
 // playlistRemove is the button that takes a track out of the playlist. It
 // shows while the pointer is over the row and takes no press while it is
-// away, so that the row under it is clicked as any other.
-func (a *app) playlistRemove(c *ui.Context, i int, hovered bool) bool {
+// away, so that the row under it is clicked as any other. Its identity is
+// the track's path, so its fade follows the track as the rows move.
+func (a *app) playlistRemove(c *ui.Context, path string, hovered bool) bool {
 	shown := float32(0)
 	if hovered {
 		shown = 1
 	}
-	b := ui.ButtonBase(c.Key("pl-remove-"+strconv.Itoa(i))).Size(26, 26).Radius(13).
+	b := ui.ButtonBase(c.Key("pl-remove-" + path)).Size(26, 26).Radius(13).
 		Label("从播放列表移除")
 	b.Opacity(b.AnimateTo("o", shown, quick)).IgnoreInput(!hovered)
 	b.Background(b.AnimateColor("bg", stateFill(false, false, b.Hovered()), quick))

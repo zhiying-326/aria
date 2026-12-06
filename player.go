@@ -81,7 +81,9 @@ func (t Track) artistName() string {
 
 type savedState struct {
 	Tracks  []Track  `json:"tracks"`
-	Volume  float64  `json:"volume"`
+	// Volume is a pointer so that a saved silence (0) is told apart from
+	// a file that names no volume at all.
+	Volume  *float64 `json:"volume"`
 	Last    int      `json:"last"`
 	Shuffle bool     `json:"shuffle"`
 	Repeat  int      `json:"repeat"`
@@ -329,8 +331,10 @@ func (a *app) remove(index int) {
 	switch {
 	case len(a.tracks) == 0:
 		a.stop()
-		a.player.close()
-		a.player = nil
+		if a.player != nil {
+			a.player.close()
+			a.player = nil
+		}
 		a.current, a.selected = -1, -1
 	case index < a.current:
 		a.current--
@@ -340,7 +344,13 @@ func (a *app) remove(index int) {
 		if playing {
 			a.play(a.current)
 		} else {
-			a.progress = 0
+			// A paused player still holds the track that left: let it go,
+			// so that play starts the one that took its place.
+			a.stop()
+			if a.player != nil {
+				a.player.close()
+				a.player = nil
+			}
 		}
 	}
 	if a.selected >= len(a.tracks) {

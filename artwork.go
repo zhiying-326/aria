@@ -38,6 +38,9 @@ type artStore struct {
 	// track path, with the order they were asked in, to drop the oldest.
 	thumbs     map[string]*cover
 	thumbOrder []string
+	// thumbBusy names the covers being read, so that the frames built
+	// while one is on its way do not ask for it again.
+	thumbBusy map[string]bool
 	// failed remembers the paths with no readable picture, so a row that
 	// scrolls back into view does not read the file again.
 	failed map[string]bool
@@ -65,8 +68,9 @@ const largeSide = 900
 
 func newArtStore() *artStore {
 	return &artStore{
-		thumbs: map[string]*cover{},
-		failed: map[string]bool{},
+		thumbs:    map[string]*cover{},
+		thumbBusy: map[string]bool{},
+		failed:    map[string]bool{},
 	}
 }
 
@@ -77,10 +81,12 @@ func (s *artStore) thumb(path string) *cover {
 	if c, ok := s.thumbs[path]; ok {
 		return c
 	}
-	if s.failed[path] || s.win == nil || s.closed.Load() {
+	if s.failed[path] || s.win == nil || s.closed.Load() || s.thumbBusy[path] {
 		return nil
 	}
+	s.thumbBusy[path] = true
 	s.load(path, thumbSide, func(c *cover) {
+		delete(s.thumbBusy, path)
 		if c == nil {
 			s.failed[path] = true
 			return
@@ -161,7 +167,8 @@ func (s *artStore) load(path string, maxSide int, done func(*cover)) {
 func (s *artStore) close() { s.closed.Store(true) }
 
 // forget drops what is known about a path, as when its track leaves the
-// playlist.
+// playlist. A cover still being read is left to arrive: it is cached then,
+// and asking again before it lands would only read the file twice.
 func (s *artStore) forget(path string) {
 	delete(s.thumbs, path)
 	delete(s.failed, path)

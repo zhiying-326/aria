@@ -229,8 +229,13 @@ func (a *app) load() {
 	if err := json.Unmarshal(data, &st); err != nil {
 		return
 	}
-	if st.Volume > 0 {
-		a.volume = st.Volume
+	a.applyState(st)
+}
+
+// applyState takes what a saved file holds into the app.
+func (a *app) applyState(st savedState) {
+	if st.Volume != nil {
+		a.volume = max(0, min(100, *st.Volume))
 	}
 	a.shuffle = st.Shuffle
 	a.repeat = repeatMode(st.Repeat) % 3
@@ -259,7 +264,7 @@ func (a *app) save() {
 	}
 	data, err := json.Marshal(savedState{
 		Tracks:  a.tracks,
-		Volume:  a.volume,
+		Volume:  &a.volume,
 		Last:    a.current,
 		Shuffle: a.shuffle,
 		Repeat:  int(a.repeat),

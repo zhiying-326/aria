@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -507,5 +508,45 @@ func TestMovingTracksKeepsThePlayingOne(t *testing.T) {
 	}
 	if got := a.tracks[a.current+1].Title; got != "Song 0" {
 		t.Errorf("the track after the playing one is %q, want Song 0", got)
+	}
+}
+
+// Removing the only track without ever playing it must not reach for a
+// player that was never made.
+func TestRemovingTheOnlyTrackNeverPlayed(t *testing.T) {
+	a := library(1)
+	a.current, a.selected = -1, -1
+	a.remove(0)
+	if len(a.tracks) != 0 {
+		t.Errorf("the playlist holds %d tracks, want 0", len(a.tracks))
+	}
+	if a.current != -1 || a.selected != -1 || a.player != nil {
+		t.Errorf("current %d, selected %d, player %v, want nothing loaded",
+			a.current, a.selected, a.player)
+	}
+}
+
+// A volume of zero is a choice, not a missing value: it survives a
+// restart, while a file that names no volume keeps the default.
+func TestVolumeZeroSurvivesARestart(t *testing.T) {
+	a := newApp()
+	a.volume = 0
+	data, err := json.Marshal(savedState{Volume: &a.volume})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st savedState
+	if err := json.Unmarshal(data, &st); err != nil {
+		t.Fatal(err)
+	}
+	b := newApp()
+	b.applyState(st)
+	if b.volume != 0 {
+		t.Errorf("volume = %v, want the saved silence", b.volume)
+	}
+	c := newApp()
+	c.applyState(savedState{})
+	if c.volume != 80 {
+		t.Errorf("volume = %v, want the default where none was saved", c.volume)
 	}
 }
