@@ -46,3 +46,41 @@ func TestScrollingLyricsByHandShowsTheWords(t *testing.T) {
 		t.Errorf("the words scrolled to are not shown; texts: %v", tt.Texts())
 	}
 }
+
+// Toggling the words while paused still glides them in: the motion is
+// the point of the panel, not a cost to skip when the GPU is idle.
+func TestLyricsToggleGlidesWhilePaused(t *testing.T) {
+	a := library(3)
+	a.expanded = true
+	a.progress = 4
+	lines := make([]lyricLine, 8)
+	for i := range lines {
+		lines[i] = lyricLine{at: time.Duration(i*2) * time.Second, text: "滑动第 " + itoa(i) + " 行"}
+	}
+	a.lyrics.byPath[a.tracks[a.current].Path] = &lyrics{lines: lines, source: "t"}
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	if err := tt.Click("显示或隐藏歌词"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("显示或隐藏歌词"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	r1, ok := tt.Find("滑动第 2 行")
+	if !ok {
+		t.Fatal("the words did not come back")
+	}
+	for range 8 {
+		tt.Advance(50 * time.Millisecond)
+		tt.Frame()
+	}
+	r2, ok := tt.Find("滑动第 2 行")
+	if !ok {
+		t.Fatal("the words went away")
+	}
+	if r1.X == r2.X {
+		t.Errorf("the words panel did not glide: x stayed %v", r1.X)
+	}
+}

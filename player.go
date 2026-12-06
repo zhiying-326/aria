@@ -681,7 +681,6 @@ func (a *app) seekTo(t time.Duration) {
 	}
 	a.progress = t.Seconds()
 	a.askedProgress = a.progress
-	a.lastSeek = time.Now()
 	a.syncNowPlaying()
 	a.seekGen.Add(1)
 	// Latest wins: drop what the worker has not taken yet.

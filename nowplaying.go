@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -104,14 +103,6 @@ func (a *app) nowPlaying(c *ui.Context, ambient ui.Color) {
 	l := newNPLayout(w, h, npTitleLine)
 	l = newNPLayout(w, h, a.titleHeight(c, tr, has, l.infoW))
 
-	// While nothing plays the GPU sits at its lowest clock; a transition
-	// that draws the page or the panel into a layer again on every frame
-	// would spend its first half second at that clock. Stand still instead
-	// and take the one slow frame.
-	motion := pageMotion
-	if !a.playing() {
-		motion = stillMotion
-	}
 	page := ui.Box(c.Key("np-page")).Absolute().Fill().ZIndex(20).
 		LinearGradient(ui.LinearGradient{
 			Angle: 155,
@@ -121,7 +112,7 @@ func (a *app) nowPlaying(c *ui.Context, ambient ui.Color) {
 				{Color: darken(ambient, 0.28), At: 0.45},
 				{Color: ui.Hex(amCanvas), At: 1},
 			},
-		}).Transition(motion)
+		}).Transition(pageMotion)
 
 	page.Children(func() {
 		ui.Column(c).Fill().Padding(npPadTop, l.side, npPadBottom, l.side).Gap(npBarGap).Children(func() {
@@ -136,7 +127,7 @@ func (a *app) nowPlaying(c *ui.Context, ambient ui.Color) {
 					// its size and its place on the page whichever way the
 					// words are shown, and only glides aside for them.
 					ui.Column(c.Key("np-col")).Width(l.infoW).Shrink(0).Gap(18).
-						Transition(a.sideMotion()).Children(func() {
+						Transition(shiftMotion).Children(func() {
 						// The cover, or the words where the window has no
 						// room for both: one takes the other's place in a
 						// box of the same size, the one leaving to one side
@@ -146,7 +137,7 @@ func (a *app) nowPlaying(c *ui.Context, ambient ui.Color) {
 							stage = "np-stage-words"
 						}
 						ui.Box(c.Key(stage)).Size(l.art, l.art).Shrink(0).
-							Transition(a.sideMotion()).Children(func() {
+							Transition(stageMotion).Children(func() {
 							if stage == "np-stage-cover" {
 								a.nowPlayingCover(c, tr, has, l.art, ambient)
 							} else {
@@ -156,7 +147,7 @@ func (a *app) nowPlaying(c *ui.Context, ambient ui.Color) {
 						a.nowPlayingInfo(c, tr, has, l.infoW)
 					})
 					if l.beside && showLyrics {
-						a.lyricsPanel(c, tr, l.lyricsW, l.lyricsH, a.sideMotion())
+						a.lyricsPanel(c, tr, l.lyricsW, l.lyricsH, wordsMotion)
 					}
 				})
 			})
@@ -323,15 +314,6 @@ func (a *app) nowPlayingInfo(c *ui.Context, tr Track, has bool, width float32) {
 			ui.Icon(c, iconVolume).FontSize(18).TextColor(textTertiary)
 		})
 	})
-}
-
-// sideMotion is how the cover and the words move aside for each other:
-// gliding while the GPU is warm from playing, at once while it is not.
-func (a *app) sideMotion() ui.ElementTransition {
-	if a.playing() && time.Since(a.lastSeek) > 500*time.Millisecond {
-		return shiftMotion
-	}
-	return stillMotion
 }
 
 // lyricSize is the size of a line of the words in a panel of width DIPs:
